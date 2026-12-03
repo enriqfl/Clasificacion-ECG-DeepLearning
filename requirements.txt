@@ -1,0 +1,10 @@
+numpy
+pandas
+scipy
+matplotlib
+scikit-learn
+wfdb
+tensorflow>=2.16
+torch>=2.2
+transformers>=4.40
+jupyter
