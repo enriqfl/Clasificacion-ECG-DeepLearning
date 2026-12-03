@@ -1,0 +1,254 @@
+%----------------------------------------------------------------------------------------
+%    PACKAGES AND THEMES
+%----------------------------------------------------------------------------------------
+
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usetheme{SimplePlus}
+\setbeamercolor{normal text}{fg=black}
+\setbeamercolor{frametitle}{fg=black}
+
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish, provide=*]{babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+\useinnertheme{circles}
+
+%----------------------------------------------------------------------------------------
+%    TITLE PAGE
+%----------------------------------------------------------------------------------------
+
+\title[Clasificación de latidos ECG]{Clasificación de Latidos Cardiacos (ECG) con Deep Learning}
+\subtitle{}
+\author[Enrique Flores]{Enrique Lisandro Flores Brito}
+
+\institute
+{Universidad Autónoma del Estado de Morelos\\
+    Instituto de Investigación en Ciencias Básicas y Aplicadas\\
+    Centro de Investigación en Ciencias\\
+    Lic. en Inteligencia Artificial\\[0.5cm]
+    Redes Neuronales y Aprendizaje Profundo\\
+    Profesora: Dra. Lorena Díaz González}
+\date{ }
+
+\usepackage{tikz}
+\usetikzlibrary{shapes.arrows}
+\usepackage{tcolorbox}
+\setbeamercolor{normal text}{fg=black}
+\usefonttheme{default}
+\setbeamercolor{frametitle}{fg=black}
+\setbeamercolor{section in toc}{fg=black}
+
+%	Comandos personalizados
+\newcommand{\RR}{\mathbb{R}}
+% Valores que dependen de la salida del notebook: aparecen en rojo para encontrarlos fácil
+\newcommand{\pendiente}[1]{\textcolor{red}{#1}}
+% Carpeta con las figuras que genera el notebook
+\graphicspath{{/home/enriqfl/Documents/Notas/MachineLearning/Deep-Learning/ProyectoFinal/Notebook/figuras/}}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+    \frame{\titlepage}
+
+%========================================================================================
+\section{Problema y objetivo}
+%========================================================================================
+
+    \begin{frame}{Problema y objetivo}
+    \begin{columns}[t]
+        \column{0.46\textwidth}
+        \begin{block}{Problema}
+            \small Las \textbf{arritmias} alteran la forma o el ritmo de los latidos del ECG. Revisarlos a mano es lento y propenso a errores.
+        \end{block}
+
+        \begin{block}{Objetivo y tarea}
+            \small \textbf{Clasificación multiclase} de latidos individuales en 5 clases (estándar AAMI) con Deep Learning supervisado, maximizando el \textbf{F1-macro}.
+        \end{block}
+
+        \column{0.54\textwidth}
+        \begin{table}
+            \small
+            \begin{tabular}{cll}
+                \toprule
+                \textbf{Etiq.} & \textbf{Clase} & \textbf{Significado} \\
+                \midrule
+                0 & \textbf{N} & Normal \\
+                1 & \textbf{S} & Ectópico de las aurículas \\
+                2 & \textbf{V} & Ectópico ventricular, QRS ancho \\
+                3 & \textbf{F} & Fusión de V con N \\
+                4 & \textbf{Q} & Desconocido / marcapasos \\
+                \bottomrule
+            \end{tabular}
+        \end{table}
+        {\scriptsize \textit{Ectópico}: impulso que nace fuera del marcapasos natural del corazón.}
+
+        \begin{block}{Entrada $\rightarrow$ salida}
+            \small
+            $\mathbf{x} = (x_1,\dots,x_{187})$: voltaje normalizado de un latido (125 Hz, $\approx$1.5 s) $\;\rightarrow\;$ clase $\hat{y} \in \{\text{N, S, V, F, Q}\}$.
+        \end{block}
+    \end{columns}
+    \end{frame}
+
+%========================================================================================
+\section{Conjunto de datos y exploración}
+%========================================================================================
+
+    \begin{frame}{Conjunto de datos: ECG Heartbeat (MIT-BIH)}
+    \begin{columns}[t]
+        \column{0.5\textwidth}
+        \begin{block}{Fuente}
+            \small
+            Kaggle: \href{https://www.kaggle.com/datasets/shayanfazeli/heartbeat}{\texttt{shayanfazeli/heartbeat}}\\
+            Preprocesado por Kachuee et al. (2018) a partir del MIT-BIH Arrhythmia Database (47 sujetos, anotado por cardiólogos).
+        \end{block}
+
+        \begin{block}{Variables}
+            \small
+            \textbf{187 entradas:} muestras de un latido centrado en el pico R (relleno con ceros si es corto).\\
+            \textbf{1 objetivo:} la clase.
+        \end{block}
+
+        \column{0.5\textwidth}
+        \begin{table}
+            \small
+            \begin{tabular}{lr}
+                \toprule
+                \textbf{Archivo} & \textbf{Latidos} \\
+                \midrule
+                \texttt{mitbih\_train.csv} & 87,554 \\
+                \texttt{mitbih\_test.csv}  & 21,892 \\
+                \midrule
+                \textbf{Total} & \textbf{109,446} \\
+                \bottomrule
+            \end{tabular}
+        \end{table}
+
+        \begin{tcolorbox}[colback=blue!5,colframe=blue!75!black,title=Calidad, top=1mm, bottom=1mm]
+            \small
+            Faltantes: 0, duplicados: 0, en test y train a la vez: 0.\\[0.1cm]
+            Señal ya normalizada en $[0,1]$.
+        \end{tcolorbox}
+    \end{columns}
+    \end{frame}
+
+    \begin{frame}{Distribución de clases}
+        \centering
+        \includegraphics[width=0.72\textwidth]{fig1_distribucion_clases.pdf}
+
+        \vspace{0.1cm}
+        \begin{tcolorbox}[colback=red!5, colframe=red!75!black, title=Implicación, top=0mm, bottom=0mm]
+            \small
+            N = 82.8\%, F = 0.73\%. Decir siempre ``N'' daría $\approx$83\% de accuracy sin detectar arritmias $\Rightarrow$ métrica \textbf{F1-macro}, pérdida ponderada por clase y partición estratificada.
+        \end{tcolorbox}
+    \end{frame}
+
+    \begin{frame}{Forma de los latidos y separabilidad}
+        \centering
+        \includegraphics[width=0.8\textwidth]{fig3_latido_promedio.pdf}
+
+        \vspace{0.1cm}
+        \begin{columns}[c]
+            \column{0.45\textwidth}
+            \includegraphics[width=\textwidth]{fig4_pca.pdf}
+            \column{0.55\textwidth}
+            \begin{tcolorbox}[colback=blue!5,colframe=blue!75!black,title=Hallazgo, top=0mm, bottom=0mm]
+                \small
+                Cada clase tiene una forma típica (p.\ ej.\ V: QRS ancho), pero con mucha variabilidad, y las clases se traslapan en PCA $\Rightarrow$ se necesitan modelos \textbf{no lineales} que aprendan la forma del latido.
+            \end{tcolorbox}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+\section{Metodología y evaluación}
+%========================================================================================
+
+    \begin{frame}{Técnicas propuestas}
+        \small
+        \begin{table}
+            \begin{tabular}{lp{9.6cm}}
+                \toprule
+                \textbf{Técnica} & \textbf{Por qué es adecuada} \\
+                \midrule
+                \textbf{MLP} & Línea base no lineal; trata las 187 muestras como valores sueltos \\
+                \textbf{CNN 1D} & Filtros que se deslizan por la señal y detectan formas locales (QRS ancho, onda P ausente) \\
+                \textbf{CNN+LSTM/GRU} & Además modela el \textbf{orden} de esas formas (el diagnóstico depende de la temporización) \\
+                \textbf{Transformer} & Autoatención entre partes lejanas del latido; mapas de atención interpretables \\
+                \bottomrule
+            \end{tabular}
+        \end{table}
+        Cada técnica aprovecha más estructura temporal que la anterior.
+    \end{frame}
+
+    \begin{frame}{Partición y métricas}
+    \begin{columns}[t]
+        \column{0.5\textwidth}
+        \begin{block}{Partición (estratificada)}
+            \small
+            \begin{itemize}
+                \item \textbf{Entrenamiento:} 85\% de \texttt{mitbih\_train}
+                \item \textbf{Validación:} 15\% de \texttt{mitbih\_train}
+                \item \textbf{Prueba:} \texttt{mitbih\_test}, una sola vez al final
+            \end{itemize}
+            Desbalance: pérdida ponderada por clase y aumento de datos solo en entrenamiento.
+        \end{block}
+
+        \column{0.5\textwidth}
+        \begin{block}{Métricas}
+            \small
+            \[ \text{F1-macro} = \frac{1}{5}\sum_{c=1}^{5} F1_c, \qquad F1_c = \frac{2\,P_c R_c}{P_c + R_c} \]
+            $P_c$ (precisión): de lo que el modelo llamó $c$, qué fracción era $c$. $R_c$ (recall): de los latidos de clase $c$, qué fracción detectó.\\[0.1cm]
+            Además: matriz de confusión y recall por clase.
+        \end{block}
+    \end{columns}
+    \end{frame}
+
+%========================================================================================
+\section{Viabilidad y plan de trabajo}
+%========================================================================================
+
+    \begin{frame}{Viabilidad y plan de trabajo}
+    \begin{columns}[t]
+        \column{0.55\textwidth}
+        \begin{table}
+            \small
+            \begin{tabular}{cp{5.6cm}}
+                \toprule
+                \textbf{Semana} & \textbf{Actividades} \\
+                \midrule
+                1 & Pipeline de datos, MLP y CNN 1D \\
+                2 & CNN+LSTM/GRU y Transformer; ajuste de hiperparámetros \\
+                3 & Evaluación en prueba, análisis de errores, reporte \\
+                \bottomrule
+            \end{tabular}
+        \end{table}
+
+        \column{0.45\textwidth}
+        \begin{tcolorbox}[colback=red!5, colframe=red!75!black, title=Dificultades, top=0mm, bottom=0mm]
+            \small
+            Clase F muy pequeña.
+        \end{tcolorbox}
+    \end{columns}
+    \end{frame}
+
+\begin{frame}
+    \frametitle{Referencias}
+
+    \begin{thebibliography}{9}
+        \bibitem[Kachuee et al., 2018]{kachuee2018}
+        M. Kachuee, S. Fazeli and M. Sarrafzadeh (2018)
+        \newblock \emph{ECG Heartbeat Classification: A Deep Transferable Representation}
+        \newblock IEEE ICHI, 443--444. \url{https://arxiv.org/abs/1805.00794}
+
+        \bibitem[Moody and Mark, 2001]{moody2001}
+        G. B. Moody and R. G. Mark (2001)
+        \newblock \emph{The impact of the MIT-BIH Arrhythmia Database}
+        \newblock IEEE Engineering in Medicine and Biology Magazine, 20(3), 45--50.
+    \end{thebibliography}
+\end{frame}
+\end{document}

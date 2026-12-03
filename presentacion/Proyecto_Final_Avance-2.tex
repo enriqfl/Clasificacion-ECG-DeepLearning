@@ -1,0 +1,463 @@
+%----------------------------------------------------------------------------------------
+%    PACKAGES AND THEMES
+%----------------------------------------------------------------------------------------
+
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usetheme{SimplePlus}
+\setbeamercolor{normal text}{fg=black}
+\setbeamercolor{frametitle}{fg=black}
+
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish, provide=*]{babel}
+
+\useinnertheme{circles}
+
+%----------------------------------------------------------------------------------------
+%    TITLE PAGE
+%----------------------------------------------------------------------------------------
+
+\title[Clasificación de latidos ECG]{Clasificación de Latidos Cardiacos (ECG) con Deep Learning}
+\subtitle{Tercer avance del proyecto final: resultados preliminares}
+\author[Enrique Flores]{Enrique Lisandro Flores Brito}
+
+\institute
+{ Lic. en Inteligencia Artificial\\[0.2cm]
+    Redes Neuronales y Aprendizaje Profundo\\
+    Profesora: {Dra. Lorena Diaz Gonzalez}}
+\date{ }
+
+\usepackage{tikz}
+\usepackage{adjustbox}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\tikzset{
+    capa/.style={draw=black!60, rounded corners=2pt, minimum height=0.95cm, minimum width=1.2cm,
+                 align=center, font=\fontsize{5}{6.5}\selectfont, inner sep=2pt},
+    ent/.style={capa, fill=gray!15},
+    conv/.style={capa, fill=blue!15},
+    rec/.style={capa, fill=green!22},
+    att/.style={capa, fill=orange!25},
+    den/.style={capa, fill=violet!15},
+    rrn/.style={capa, fill=yellow!40, dashed, minimum width=0.9cm},
+    sal/.style={capa, fill=red!15, minimum width=0.95cm},
+    cong/.style={capa, fill=gray!30},
+    cat/.style={circle, draw=black!60, dashed, inner sep=0pt, minimum size=0.38cm, font=\scriptsize},
+    dimlab/.style={font=\fontsize{5}{6}\selectfont\color{black!60}},
+    fl/.style={-{Stealth[length=1.4mm]}, black!70},
+    fld/.style={fl, dashed},
+    titulo/.style={font=\scriptsize\bfseries, align=right, anchor=east},
+    grupo/.style={draw=black!40, dashed, rounded corners=3pt, inner sep=3pt},
+}
+\usepackage{tcolorbox}
+\usefonttheme{default}
+\graphicspath{{img/}}
+
+% Cajas de colores reutilizables
+\newtcolorbox{ideabox}[1][]{colback=blue!5,colframe=blue!75!black,top=1mm,bottom=1mm,#1}
+\newtcolorbox{alertbox}[1][]{colback=red!5,colframe=red!75!black,top=1mm,bottom=1mm,#1}
+\newtcolorbox{okbox}[1][]{colback=green!5,colframe=green!50!black,top=1mm,bottom=1mm,#1}
+
+% Número grande para diapositivas de cifras
+\newcommand{\cifra}[2]{\begin{center}{\Huge\textbf{#1}}\\[1mm]{\small #2}\end{center}}
+\newcommand{\cifrap}[2]{\centering{\LARGE\textbf{#1}}\\{\scriptsize #2}}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+    \frame{\titlepage}
+
+%========================================================================================
+    \begin{frame}{1. Problema y objetivo}
+        \begin{columns}[c]
+            \column{0.5\textwidth}
+            \begin{block}{Problema}
+                \footnotesize
+                Clasificar cada latido de un ECG en las clases del estándar AAMI:
+                \begin{itemize}
+                    \item \textbf{N}: normal
+                    \item \textbf{S}: ectópico supraventricular (llega antes de tiempo, forma casi normal)
+                    \item \textbf{V}: ectópico ventricular (QRS ancho y deforme)
+                    \item \textbf{F}: fusión de N y V
+                \end{itemize}
+            \end{block}
+            \begin{ideabox}[title=Objetivo]
+                \footnotesize Comparar arquitecturas de Deep Learning. Métrica principal: \textbf{F1-macro}, porque N es el 90\,\% de los latidos.
+            \end{ideabox}
+            \column{0.5\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{ecg_esquema.png}\\[1mm]
+            {\scriptsize Dos latidos N, un latido V prematuro (naranja) y su pausa.}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+%    AVANCE 2 (resumen)
+%========================================================================================
+    \begin{frame}{2. Dataset y exploración}
+        \begin{columns}[c]
+            \column{0.33\textwidth}
+            \cifrap{52,999}{latidos DS1 (desarrollo, 22 pacientes)}
+            \column{0.33\textwidth}
+            \cifrap{47,435}{latidos DS2 (prueba, 21 pacientes)}
+            \column{0.33\textwidth}
+            \cifrap{90\,\%}{de los latidos son N}
+        \end{columns}
+        \vspace{1mm}
+        \begin{columns}[t]
+            \column{0.5\textwidth}
+            \vspace{-3mm}
+            \begin{block}{MIT-BIH reconstruido desde PhysioNet}
+                \scriptsize
+                \begin{itemize}
+                    \item Partición inter-paciente de \textbf{de Chazal (2004)}.
+                    \item Ventanas de 5\,s centradas en el pico R, a 100\,Hz (formato de HuBERT-ECG).
+                    \item 4 características de ritmo (intervalos \textbf{R-R}).
+                \end{itemize}
+            \end{block}
+            \begin{alertbox}
+                \scriptsize \textbf{Fuga de datos} en la versión anterior: un 1-NN pasa de F1 = \textbf{0.79} con pliegues aleatorios a \textbf{0.39} por paciente.
+            \end{alertbox}
+            \column{0.5\textwidth}
+            \centering
+            \vspace{1.0cm}
+            \includegraphics[width=\textwidth]{av2_c17_0.png}\\[1mm]
+            {\scriptsize S y V llegan antes de tiempo (R-R previo 0.64 y 0.71); tras V hay pausa (1.26). El 90\,\% de los F viene de \textbf{un solo paciente}.}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{Avance 2 · Reconstrucción del dataset}
+        \centering\tiny
+        \setlength{\fboxsep}{3pt}
+        \fbox{MIT-BIH (PhysioNet, 360\,Hz)}\,$\rightarrow$\,%
+        \fbox{remuestreo a 100\,Hz}\,$\rightarrow$\,%
+        \fbox{filtro 0.05--47\,Hz}\,$\rightarrow$\,%
+        \fbox{ventana de 5\,s centrada en R}\,$\rightarrow$\,%
+        \fbox{escala a $[-1, 1]$}\\[1mm]
+        \begin{columns}[t]
+            \column{0.5\textwidth}
+            \vspace{0.3cm}
+            \begin{block}{Partición inter-paciente}
+                \scriptsize
+                \begin{itemize}
+                    \item Se excluyen 4 registros con marcapasos.
+                    \item DS1 (desarrollo) y DS2 (prueba) de \textbf{de Chazal (2004)}.
+                    \item El registro 202 pasa a DS1: es el mismo paciente que el 201.
+                    \item Clases N, S, V, F (Q descartada).
+                \end{itemize}
+            \end{block}
+            \column{0.5\textwidth}
+            \vspace{1cm}
+            \begin{block}{Validación cruzada por paciente}
+                \scriptsize
+                \begin{itemize}
+                    \item DS1 se divide en \textbf{4 pliegues fijos} por paciente.
+                    \item Cada latido se predice con un modelo que no vio a su paciente: \textbf{F1 out-of-fold}.
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{Avance 2 · Características R-R y modelos}
+        \begin{columns}[t]
+            \column{0.47\textwidth}
+            \begin{block}{4 características de ritmo}
+                \scriptsize
+                $t_i$: instante del pico R del latido $i$; $\overline{RR}$: R-R promedio del paciente,
+                $\overline{RR}_{local}$: promedio de los 10 intervalos anteriores al latido.
+                \begin{itemize}
+                    \item R-R previo: $(t_i - t_{i-1}) / \overline{RR}$
+                    \item R-R posterior: $(t_{i+1} - t_i) / \overline{RR}$
+                    \item Ritmo reciente $\overline{RR}_{local}/ \overline{RR}$
+                    \item Prematuridad local: $(t_i-t_{i-1}/\overline{RR}_{local})$
+                \end{itemize}
+            \end{block}
+            \column{0.53\textwidth}
+            \begin{block}{Modelos}
+                \centering\scriptsize
+                \begin{tabular}{ll}
+                    MLP & Ventana (500 muestras) \\
+                    CNN 1D & Ventana (3 bloques Conv1D) \\
+                    MLP + R-R & Ventana + 4 R-R \\
+                    CNN 1D + R-R & Ventana + 4 R-R \\
+                    Solo R-R & Solo los 4 números \\
+                \end{tabular}\\[1mm]
+            \end{block}
+            \begin{ideabox}[title=Desbalance: 3 estrategias]
+                \scriptsize Sin corrección, pesos de clase suavizados $\sqrt{w_c}$ y submuestreo de N.
+            \end{ideabox}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{Avance 2 · Arquitecturas}
+        \centering
+        \begin{adjustbox}{max width=\textwidth}
+        \begin{tikzpicture}[node distance=0.32cm]
+            % ---------------- MLP ----------------
+            \node[ent] (m0) {Ventana\\MLII};
+            \node[den, right=of m0] (m1) {Flatten};
+            \node[den, right=of m1] (m2) {Dense 128\\ReLU\\Dropout 0.3};
+            \node[den, right=of m2] (m3) {Dense 64\\ReLU\\Dropout 0.3};
+            \node[cat, right=of m3] (mc) {$\oplus$};
+            \node[den, dashed, right=of mc] (m4) {Dense 32\\ReLU};
+            \node[sal, right=of m4] (m5) {Softmax\\4 clases};
+            \node[rrn, above=0.25cm of mc] (mr) {R-R (4)};
+            \foreach \a/\b in {m0/m1,m1/m2,m2/m3,m3/mc,mc/m4,m4/m5} \draw[fl] (\a) -- (\b);
+            \draw[fld] (mr) -- (mc);
+            \node[dimlab, below=0pt of m0] {500$\times$1};
+            \node[dimlab, below=0pt of m1] {500};
+            \node[dimlab, below=0pt of m2] {128};
+            \node[dimlab, below=0pt of m3] {64};
+            \node[dimlab, below=0pt of mc] {68};
+            \node[titulo, left=0.25cm of m0] {MLP\\{\tiny\mdseries 72.6\,k}};
+
+            % ---------------- CNN 1D ----------------
+            \node[ent, below=1.25cm of m0] (c0) {Ventana\\MLII};
+            \node[conv, right=of c0] (c1) {Conv1D 32, $k$=5\\BN, ReLU\\MaxPool 2};
+            \node[conv, right=of c1] (c2) {Conv1D 64, $k$=5\\BN, ReLU\\MaxPool 2};
+            \node[conv, right=of c2] (c3) {Conv1D 64, $k$=3\\BN, ReLU\\MaxPool 2};
+            \node[den, right=of c3] (c4) {Flatten};
+            \node[den, right=of c4] (c5) {Dense 64\\ReLU\\Dropout 0.3};
+            \node[cat, right=of c5] (cc) {$\oplus$};
+            \node[den, dashed, right=of cc] (c6) {Dense 32\\ReLU};
+            \node[sal, right=of c6] (c7) {Softmax\\4 clases};
+            \node[rrn, above=0.25cm of cc] (cr) {R-R (4)};
+            \foreach \a/\b in {c0/c1,c1/c2,c2/c3,c3/c4,c4/c5,c5/cc,cc/c6,c6/c7} \draw[fl] (\a) -- (\b);
+            \draw[fld] (cr) -- (cc);
+            \node[dimlab, below=0pt of c0] {500$\times$1};
+            \node[dimlab, below=0pt of c1] {250$\times$32};
+            \node[dimlab, below=0pt of c2] {125$\times$64};
+            \node[dimlab, below=0pt of c3] {62$\times$64};
+            \node[dimlab, below=0pt of c4] {3968};
+            \node[dimlab, below=0pt of c5] {64};
+            \node[dimlab, below=0pt of cc] {68};
+            \node[titulo, left=0.25cm of c0] {CNN 1D\\{\tiny\mdseries 277.6\,k}};
+
+            % ---------------- Solo R-R ----------------
+            \node[rrn, solid, below=1.0cm of c0] (r0) {R-R (4)};
+            \node[den, right=of r0] (r1) {Dense 32\\ReLU};
+            \node[den, right=of r1] (r2) {Dense 16\\ReLU};
+            \node[sal, right=of r2] (r3) {Softmax\\4 clases};
+            \foreach \a/\b in {r0/r1,r1/r2,r2/r3} \draw[fl] (\a) -- (\b);
+            \node[titulo, left=0.25cm of r0] {Solo R-R\\{\tiny\mdseries 756}};
+        \end{tikzpicture}
+        \end{adjustbox}\\[3mm]
+        {\scriptsize Debajo de cada capa, la forma de su salida. \textbf{Punteado}: solo en la variante + R-R
+        (los 4 R-R se concatenan, $\oplus$, y se agrega Dense 32), sin R-R, Dense 64 va directo a la salida.}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{Avance 2 · Resultados}
+        \begin{columns}[c]
+            \column{0.5\textwidth}
+            \centering\scriptsize
+            \setlength{\tabcolsep}{3pt}
+            \begin{tabular}{lccc}
+                \toprule
+                \textbf{Modelo} & \textbf{Ninguna} & \textbf{Pesos $\sqrt{w}$} & \textbf{Submuestreo} \\
+                \midrule
+                MLP          & \textbf{0.426} & 0.413 & 0.409 \\
+                \rowcolor{blue!8} CNN 1D & 0.480 & \textbf{0.491} & 0.452 \\
+                MLP + R-R    & \textbf{0.459} & 0.457 & 0.440 \\
+                CNN 1D + R-R & 0.448 & 0.467 & \textbf{0.475} \\
+                Solo R-R     & 0.424 & \textbf{0.433} & 0.422 \\
+                \bottomrule
+            \end{tabular}\\[1mm]
+            {\tiny F1-macro OOF}
+            \column{0.5\textwidth}
+            \vspace{-1mm}
+            \begin{okbox}[title=Conclusiones]
+                \scriptsize
+                \begin{itemize}
+                    \item La \textbf{CNN 1D} es el mejor modelo (0.491).
+                    \item El R-R mejora al MLP (+0.03), pero no a la CNN.
+                    \item Las estrategias de desbalance difieren poco (0.01--0.04).
+                    \item S se confunde con N y F casi no se detecta.
+                \end{itemize}
+            \end{okbox}
+        \end{columns}
+        \vspace{2mm}
+        \centering
+        \includegraphics[width=0.9\textwidth]{av2_c32_0.png}\\
+        {\tiny Matrices de confusión normalizadas por fila (recall) del mejor caso de cada modelo.}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{3. Metodología}
+        \begin{columns}[t]
+            \column{0.56\textwidth}
+            \centering\scriptsize
+            \begin{tabular}{p{2.7cm}p{4.3cm}}
+                \toprule
+                \textbf{Modelo} & \textbf{¿Por qué?} \\
+                \midrule
+                MLP & Línea base \\
+                CNN 1D & Detecta la forma del QRS en cualquier posición \\
+                CNN + LSTM / GRU & Relación entre latidos vecinos (ritmo) \\
+                \rowcolor{blue!8} HuBERT-ECG (preentrenado) & 9.1\,M de ECG; \textbf{congelado} y con \textbf{fine-tuning} \\
+                \bottomrule
+            \end{tabular}\\[1mm]
+            {\scriptsize Cada técnica con y sin las 4 características R-R.}
+            \column{0.44\textwidth}
+            \begin{block}{Protocolo}
+                \scriptsize
+                \begin{itemize}
+                    \item Validación cruzada \textbf{por paciente}, 4 pliegues fijos en DS1.
+                    \item Métrica: F1-macro \textit{out-of-fold} (cada latido predicho por un modelo que no vio a su paciente).
+                    \item Desbalance: pesos $\sqrt{w_c}$ y submuestreo de N.
+                    \item \textit{Early stopping} sobre el F1 de validación.
+                    \item Búsqueda aleatoria de hiperparámetros (5 configuraciones por familia).
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{3. Arquitecturas (1/2): CNN + RNN}
+        \centering
+        \begin{adjustbox}{max width=\textwidth}
+        \begin{tikzpicture}[node distance=0.3cm]
+            % ---------------- CNN + LSTM / GRU ----------------
+            \node[ent] (l0) {Ventana\\MLII};
+            \node[conv, right=of l0] (l1) {Conv1D 64, $k$=5\\BN, ReLU\\MaxPool 2};
+            \node[conv, right=of l1] (l2) {Conv1D 128, $k$=5\\BN, ReLU\\MaxPool 2};
+            \node[rec, right=of l2, minimum width=1.5cm] (l3) {LSTM o GRU\\64 unidades\\(último estado)};
+            \node[den, right=of l3] (l4) {Dropout 0.4\\Dense 64\\ReLU};
+            \node[cat, right=of l4] (lc) {$\oplus$};
+            \node[den, right=of lc] (l5) {Dense 32\\ReLU};
+            \node[sal, right=of l5] (l6) {Softmax\\4 clases};
+            \node[rrn, above=0.25cm of lc] (lr) {R-R (4)};
+            \foreach \a/\b in {l0/l1,l1/l2,l2/l3,l3/l4,l4/lc,lc/l5,l5/l6} \draw[fl] (\a) -- (\b);
+            \draw[fld] (lr) -- (lc);
+            \node[dimlab, below=0pt of l0] {500$\times$1};
+            \node[dimlab, below=0pt of l1] {250$\times$64};
+            \node[dimlab, below=0pt of l2] {125$\times$128};
+            \node[dimlab, below=0pt of l3] {lee 125 pasos $\rightarrow$ 64};
+            \node[dimlab, below=0pt of l4] {64};
+            \node[dimlab, below=0pt of lc] {68};
+            \node[titulo, left=0.25cm of l0] {CNN + LSTM\\{\tiny\mdseries 97.8\,k}\\CNN + GRU\\{\tiny\mdseries 85.7\,k}};
+
+        \end{tikzpicture}
+        \end{adjustbox}\\[3mm]
+        {\scriptsize CNN + LSTM/GRU: mejor configuración de la búsqueda (la misma para las dos).} 
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{3. Arquitecturas (2/2): HuBERT-ECG}
+        \centering
+        \begin{adjustbox}{max width=\textwidth}
+        \begin{tikzpicture}[node distance=0.35cm]
+            \node[ent] (h0) {Ventana\\MLII};
+            \node[ent, right=of h0, minimum width=1.6cm] (h1) {12 derivaciones\\MLII en la II,\\ceros en el resto};
+            \node[cong, right=of h1, minimum width=1.6cm] (h2) {Extractor CNN\\5 capas\\\textbf{congelado}};
+            \node[att, right=of h2, minimum width=1.5cm] (h3) {Proyección\\+ posición};
+            \node[att, right=of h3, minimum width=1.9cm] (h4) {8 bloques\\Transformer\\$d$ = 512};
+            \foreach \a/\b in {h0/h1,h1/h2,h2/h3,h3/h4} \draw[fl] (\a) -- (\b);
+            \node[dimlab, below=0pt of h0] {500};
+            \node[dimlab, below=0pt of h1] {6000};
+            \node[dimlab, below=0pt of h2] (dh2) {93$\times$512};
+            \node[dimlab, anchor=north east] (dh4) at ($(h4.south)+(-0.05,-0.02)$) {93$\times$512};
+            \begin{scope}[on background layer]
+                \node[grupo, fit=(h2)(h3)(h4)(dh2)(dh4), inner sep=4pt,
+                      label={[font=\tiny\bfseries]above:HuBERT-ECG small, preentrenado con 9.1\,M de ECG (30.5\,M parámetros)}] (hub) {};
+            \end{scope}
+
+            \node[den, below=1.7cm of h4, minimum width=1.9cm] (k0) {Vectores 8--14\\(los de la derivación II)};
+            \node[den, left=of k0] (k1) {Flatten\\Dropout 0.1\\Dense 64, ReLU};
+            \node[cat, left=of k1] (kc) {$\oplus$};
+            \node[den, left=of kc] (k2) {Dense 32\\ReLU};
+            \node[sal, left=of k2] (k3) {Softmax\\4 clases};
+            \node[rrn, above=0.25cm of kc] (kr) {R-R (4)};
+            \draw[fl] (h4) -- (k0);
+            \foreach \a/\b in {k0/k1,k1/kc,kc/k2,k2/k3} \draw[fl] (\a) -- (\b);
+            \draw[fld] (kr) -- (kc);
+            \node[dimlab, below=0pt of k0] (dk0) {7$\times$512};
+            \node[dimlab, below=0pt of k1] {3584 $\rightarrow$ 64};
+            \node[dimlab, below=0pt of kc] {68};
+        \end{tikzpicture}
+        \end{adjustbox}\\[2mm]
+        \scriptsize
+        \begin{tabular}{lll}
+            \toprule
+            \textbf{Variante} & \textbf{Se entrena} & \textbf{F1-macro (+ R-R)} \\
+            \midrule
+            Congelado & Solo la cabeza (0.23\,M) & 0.479 (0.481) \\
+            \rowcolor{blue!8} Fine-tuning & Proyección + 8 bloques + cabeza ($\approx$28\,M) & 0.504 (\textbf{0.506}) \\
+            \bottomrule
+        \end{tabular}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{4. Resultados preliminares}
+        \begin{columns}[c]
+            \column{0.52\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{comparacion.png}\\
+            {\scriptsize F1-macro \textit{out-of-fold}, validación cruzada por paciente en DS1}
+            \column{0.48\textwidth}
+            \centering\scriptsize
+            \setlength{\tabcolsep}{3pt}
+            \begin{tabular}{lccc}
+                \toprule
+                \textbf{Modelo} & \textbf{F1-macro} & \textbf{F1 S} & \textbf{Recall S} \\
+                \midrule
+                \rowcolor{blue!8} HuBERT FT + R-R & \textbf{0.506} & 0.34 & \textbf{0.49} \\
+                HuBERT FT & 0.504 & \textbf{0.40} & 0.39 \\
+                CNN 1D & 0.491 & 0.26 & 0.39 \\
+                HuBERT congelado & 0.481 & 0.26 & -- \\
+                CNN + LSTM + R-R & 0.470 & 0.17 & 0.14 \\
+                MLP & 0.426 & 0.06 & -- \\
+                \bottomrule
+            \end{tabular}\\[2mm]
+            \begin{alertbox}
+                \scriptsize Con fuga se obtenía F1 $\approx$ \textbf{0.90}, era memorización de pacientes.
+            \end{alertbox}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{5. Análisis}
+        \begin{columns}[t]
+            \column{0.5\textwidth}
+            \begin{okbox}[title=Interpretación]
+                \scriptsize
+                \begin{itemize}
+                    \item HuBERT detecta el \textbf{49\,\%} de los S (CNN: 39\,\%, LSTM/GRU: 12--14\,\%).
+                    \item El R-R ayuda a quien pierde la posición (MLP, LSTM/GRU: hasta +0.10) y casi nada a CNN y HuBERT.
+                    \item Más capacidad o más hiperparámetros no ayudan: el límite son los \textbf{22 pacientes}.
+                \end{itemize}
+            \end{okbox}
+            \column{0.5\textwidth}
+            \begin{block}{Dificultades y ajustes}
+                \scriptsize
+                \begin{itemize}
+                    \item Fuga por paciente $\rightarrow$ reconstrucción con partición de de Chazal.
+                    \item Validación de 4 pacientes muy ruidosa $\rightarrow$ validación cruzada por paciente.
+                    \item Transformer desde cero sin datos suficientes $\rightarrow$ HuBERT-ECG preentrenado.
+                \end{itemize}
+            \end{block}
+            \begin{alertbox}
+                \scriptsize \textbf{F no se aprende} (un solo paciente), S se confunde con N.
+            \end{alertbox}
+        \end{columns}
+    \end{frame}
+
+%========================================================================================
+    \begin{frame}{6. Trabajo pendiente}
+        \begin{itemize}
+            \item[$\checkmark$] Dataset por paciente, exploración y R-R.
+            \item[$\checkmark$] MLP, CNN 1D, CNN + LSTM/GRU y HuBERT-ECG entrenados y comparados.
+            \item[$\checkmark$] Modelos finales entrenados con todo DS1.
+            \item[$\circ$] \textbf{Evaluación final en DS2}, una sola vez.
+            \item[$\circ$] Reportar sensibilidad y precisión de S y V (estándar AAMI).
+            \item[$\circ$] Análisis de errores y reporte final.
+        \end{itemize}
+    \end{frame}
+\end{document}
